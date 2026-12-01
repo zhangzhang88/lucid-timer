@@ -1,0 +1,189 @@
+import XCTest
+@testable import LucidTimer
+
+private final class FakeClock: @unchecked Sendable {
+    var now: TimeInterval = 1000.0
+}
+
+@MainActor
+final class TimerManagerTests: XCTestCase {
+    func testDeadlineBasedCountdownAvoidsDrift() {
+        let clock = FakeClock()
+        let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
+
+        let item = try! XCTUnwrap(manager.createTimer(from: "1 min", preparationSeconds: 0))
+        XCTAssertEqual(item.remaining(at: clock.now), 60, accuracy: 0.001)
+
+        // Simulate irregular tick intervals without per-second decrement drift
+        clock.now += 17.35
+        manager.tick()
+
+        let updated = try! XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertEqual(updated.remaining(at: manager.now), 42.65, accuracy: 0.001)
+        XCTAssertTrue(updated.isRunning)
+
+        clock.now += 42.65
+        manager.tick()
+
+        let completed = try! XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(completed.isCompleted)
+        XCTAssertEqual(completed.remaining(at: manager.now), 0, accuracy: 0.001)
+    }
+
+    func testPauseAndResumePreserveRemainingTime() throws {
+        let clock = FakeClock()
+        let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
+
+        let item = try XCTUnwrap(manager.createTimer(from: "25 minutes", preparationSeconds: 0))
+        clock.now += 300 // 5 minutes elapsed -> 20 minutes remaining
+        manager.pause(id: item.id)
+
+        // Advance clock by 1 hour while paused; remaining must not change
+        clock.now += 3600
+        manager.tick()
+
+        let paused = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(paused.isPaused)
+        XCTAssertEqual(paused.remaining(at: manager.now), 1200, accuracy: 0.001)
+
+        manager.resume(id: item.id)
+        clock.now += 200
+        manager.tick()
+
+        let resumed = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(resumed.isRunning)
+        XCTAssertEqual(resumed.remaining(at: manager.now), 1000, accuracy: 0.001)
+    }
+
+    func testIndependentTimersAndDeletion() throws {
+        let clock = FakeClock()
+        let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
+
+        var removedIDs: [UUID] = []
+        manager.onTimerRemoved = { removedIDs.append($0) }
+
+        let shortTimer = try XCTUnwrap(manager.createTimer(from: "10 sec", preparationSeconds: 0))
+        let longTimer = try XCTUnwrap(manager.createTimer(from: "1 hr, 20 min, 10 sec", preparationSeconds: 0))
+
+        manager.pause(id: longTimer.id)
+        clock.now += 15
+        manager.tick()
+
+        XCTAssertTrue(try XCTUnwrap(manager.timer(for: shortTimer.id)).isCompleted)
+        XCTAssertTrue(try XCTUnwrap(manager.timer(for: longTimer.id)).isPaused)
+        XCTAssertEqual(
+            try XCTUnwrap(manager.timer(for: longTimer.id)).remaining(at: manager.now),
+            4810,
+            accuracy: 0.001
+        )
+
+        manager.deleteTimer(id: shortTimer.id)
+        XCTAssertNil(manager.timer(for: shortTimer.id))
+        XCTAssertEqual(removedIDs, [shortTimer.id])
+    }
+
+    func testThreeSecondPreparationCountdownAndStartTransition() throws {
+        let clock = FakeClock()
+        let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
+
+        var prepTicks: [Int] = []
+        var startCount = 0
+        var completedIDs: [UUID] = []
+        manager.onPreparationTick = { prepTicks.append($0) }
+        manager.onTimerStarted = { startCount += 1 }
+        manager.onTimerCompleted = { completedIDs.append($0) }
+
+        let item = try XCTUnwrap(manager.createTimer(from: "10 sec"))
+        XCTAssertTrue(item.isPreparing)
+        XCTAssertEqual(prepTicks, [3])
+        XCTAssertEqual(startCount, 0)
+
+        clock.now += 1.1
+        manager.tick()
+        XCTAssertEqual(prepTicks, [3, 2])
+        XCTAssertTrue(try XCTUnwrap(manager.timer(for: item.id)).isPreparing)
+
+        clock.now += 1.0
+        manager.tick()
+        XCTAssertEqual(prepTicks, [3, 2, 1])
+
+        clock.now += 0.9
+        manager.tick()
+        let running = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(running.isRunning)
+        XCTAssertEqual(startCount, 1)
+        XCTAssertEqual(running.remaining(at: manager.now), 10.0, accuracy: 0.001)
+
+        clock.now += 10.0
+        manager.tick()
+        XCTAssertTrue(try XCTUnwrap(manager.timer(for: item.id)).isCompleted)
+        XCTAssertEqual(completedIDs, [item.id])
+    }
+
+    func testCancellingPreparationPausesAtFullDurationWithoutStartCue() throws {
+        let clock = FakeClock()
+        let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
+
+        var startCount = 0
+        manager.onTimerStarted = { startCount += 1 }
+
+        let item = try XCTUnwrap(manager.createTimer(from: "2 min"))
+        XCTAssertTrue(item.isPreparing)
+
+        clock.now += 1.0
+        manager.tick()
+        manager.pause(id: item.id)
+
+        let paused = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(paused.isPaused)
+        XCTAssertEqual(paused.remaining(at: manager.now), 120.0, accuracy: 0.001)
+        XCTAssertEqual(startCount, 0)
+    }
+
+    func testImmediateStartFiresStartCueWithoutPreparationTicks() throws {
+        let clock = FakeClock()
+        let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
+
+        var prepTicks: [Int] = []
+        var startCount = 0
+        manager.onPreparationTick = { prepTicks.append($0) }
+        manager.onTimerStarted = { startCount += 1 }
+
+        let item = try XCTUnwrap(manager.createTimer(from: "30 sec", preparationSeconds: 0))
+        XCTAssertTrue(item.isRunning)
+        XCTAssertTrue(prepTicks.isEmpty)
+        XCTAssertEqual(startCount, 1)
+    }
+
+    func testRestartCompletedTimer() throws {
+        let clock = FakeClock()
+        let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
+
+        var startCount = 0
+        manager.onTimerStarted = { startCount += 1 }
+
+        let item = try XCTUnwrap(manager.createTimer(from: "5 sec", preparationSeconds: 0))
+        XCTAssertEqual(startCount, 1)
+
+        clock.now += 5.0
+        manager.tick()
+        XCTAssertTrue(try XCTUnwrap(manager.timer(for: item.id)).isCompleted)
+
+        manager.togglePauseResume(id: item.id)
+        let restarted = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(restarted.isRunning)
+        XCTAssertEqual(restarted.remaining(at: manager.now), 5.0, accuracy: 0.001)
+        XCTAssertEqual(startCount, 2)
+    }
+
+    func testEchoChimeResourceExistsInAppBundle() throws {
+        let url = try XCTUnwrap(
+            Bundle.main.url(
+                forResource: "freesound_community-echo-chime-chime-89653",
+                withExtension: "mp3"
+            )
+        )
+        let data = try Data(contentsOf: url)
+        XCTAssertFalse(data.isEmpty)
+    }
+}

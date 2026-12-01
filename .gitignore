@@ -1,0 +1,11 @@
+.DS_Store
+**/.DS_Store
+**/xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+*.xcarchive
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM

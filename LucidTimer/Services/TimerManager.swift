@@ -1,0 +1,184 @@
+import Foundation
+import Combine
+
+@MainActor
+public final class TimerManager: ObservableObject {
+    @Published public private(set) var timers: [TimerItem] = []
+    @Published public private(set) var now: TimeInterval
+
+    public var onTimerCreated: ((TimerItem) -> Void)?
+    public var onTimerRemoved: ((UUID) -> Void)?
+    public var onTimerCompleted: ((UUID) -> Void)?
+    public var onPreparationTick: ((Int) -> Void)?
+    public var onTimerStarted: (() -> Void)?
+
+    private let clock: @Sendable () -> TimeInterval
+    private var ticker: Timer?
+    private let autoStartTicker: Bool
+    private var lastPreparationSecond: [UUID: Int] = [:]
+
+    public init(
+        clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        autoStartTicker: Bool = true
+    ) {
+        self.clock = clock
+        self.autoStartTicker = autoStartTicker
+        self.now = clock()
+    }
+
+    isolated deinit { ticker?.invalidate() }
+
+    @discardableResult
+    public func createTimer(from input: String, preparationSeconds: Int = 3) -> TimerItem? {
+        guard let duration = DurationParser.parse(input) else { return nil }
+        return createTimer(duration: duration, preparationSeconds: preparationSeconds)
+    }
+
+    @discardableResult
+    public func createTimer(
+        duration: TimeInterval,
+        label: String? = nil,
+        preparationSeconds: Int = 3
+    ) -> TimerItem {
+        let current = clock()
+        now = current
+        let safeDuration = max(0.001, duration)
+        let item = TimerItem(
+            totalDuration: safeDuration,
+            durationLabel: label,
+            state: preparationSeconds > 0
+                ? .preparing(deadline: current + Double(preparationSeconds), duration: safeDuration)
+                : .running(deadline: current + safeDuration)
+        )
+        timers.insert(item, at: 0)
+        if preparationSeconds > 0 {
+            lastPreparationSecond[item.id] = preparationSeconds
+            onPreparationTick?(preparationSeconds)
+        } else {
+            onTimerStarted?()
+        }
+        ensureTickerRunningIfNeeded()
+        onTimerCreated?(item)
+        return item
+    }
+
+    public func pause(id: UUID) {
+        guard let index = timers.firstIndex(where: { $0.id == id }) else { return }
+        let current = clock()
+        now = current
+        switch timers[index].state {
+        case .running:
+            let rem = timers[index].remaining(at: current)
+            if rem <= 0 {
+                timers[index].state = .completed
+                onTimerCompleted?(id)
+            } else {
+                timers[index].state = .paused(remaining: rem)
+            }
+        case .preparing:
+            // Cancelling the preparation leaves the timer paused at its full duration.
+            timers[index].state = .paused(remaining: timers[index].totalDuration)
+            lastPreparationSecond.removeValue(forKey: id)
+        case .paused, .completed:
+            return
+        }
+        stopTickerIfIdle()
+    }
+
+    public func resume(id: UUID) {
+        guard let index = timers.firstIndex(where: { $0.id == id }) else { return }
+        let current = clock()
+        now = current
+        guard case .paused(let rem) = timers[index].state else { return }
+        timers[index].state = .running(deadline: current + rem)
+        onTimerStarted?()
+        ensureTickerRunningIfNeeded()
+    }
+
+    public func restart(id: UUID) {
+        guard let index = timers.firstIndex(where: { $0.id == id }) else { return }
+        let current = clock()
+        now = current
+        timers[index].state = .running(deadline: current + timers[index].totalDuration)
+        onTimerStarted?()
+        ensureTickerRunningIfNeeded()
+    }
+
+    public func togglePauseResume(id: UUID) {
+        guard let item = timers.first(where: { $0.id == id }) else { return }
+        switch item.state {
+        case .running, .preparing: pause(id: id)
+        case .paused: resume(id: id)
+        case .completed: restart(id: id)
+        }
+    }
+
+    public func deleteTimer(id: UUID) {
+        guard let index = timers.firstIndex(where: { $0.id == id }) else { return }
+        timers.remove(at: index)
+        lastPreparationSecond.removeValue(forKey: id)
+        stopTickerIfIdle()
+        onTimerRemoved?(id)
+    }
+
+    public func timer(for id: UUID) -> TimerItem? { timers.first { $0.id == id } }
+
+    public func tick() {
+        let current = clock()
+        now = current
+        var hasActive = false
+        var completedIDs: [UUID] = []
+        var preparationTicks: [Int] = []
+        var didStart = false
+
+        for idx in timers.indices {
+            switch timers[idx].state {
+            case .preparing(let deadline, let duration):
+                let remaining = max(0, deadline - current)
+                if remaining <= 0 {
+                    timers[idx].state = .running(deadline: current + duration)
+                    lastPreparationSecond.removeValue(forKey: timers[idx].id)
+                    didStart = true
+                } else {
+                    hasActive = true
+                    let second = Int(ceil(remaining))
+                    if lastPreparationSecond[timers[idx].id] != second {
+                        lastPreparationSecond[timers[idx].id] = second
+                        preparationTicks.append(second)
+                    }
+                }
+            case .running(let deadline):
+                if deadline <= current {
+                    timers[idx].state = .completed
+                    completedIDs.append(timers[idx].id)
+                } else {
+                    hasActive = true
+                }
+            case .paused, .completed:
+                break
+            }
+        }
+
+        preparationTicks.forEach { onPreparationTick?($0) }
+        if didStart { onTimerStarted?() }
+        completedIDs.forEach { onTimerCompleted?($0) }
+        if !hasActive { stopTickerIfIdle() }
+    }
+
+    private func ensureTickerRunningIfNeeded() {
+        guard autoStartTicker, ticker == nil,
+              timers.contains(where: { $0.isRunning || $0.isPreparing }) else { return }
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.tick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        ticker = timer
+    }
+
+    private func stopTickerIfIdle() {
+        if !timers.contains(where: { $0.isRunning || $0.isPreparing }) {
+            ticker?.invalidate()
+            ticker = nil
+        }
+    }
+}

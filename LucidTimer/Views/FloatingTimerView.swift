@@ -1,0 +1,159 @@
+import SwiftUI
+
+public struct FloatingTimerView: View {
+    @ObservedObject var manager: TimerManager
+    let timerID: UUID
+
+    @State private var isHovering = false
+
+    public init(manager: TimerManager, timerID: UUID) {
+        self.manager = manager
+        self.timerID = timerID
+    }
+
+    public var body: some View {
+        Group {
+            if let item = manager.timer(for: timerID) {
+                let remaining = item.remaining(at: manager.now)
+                let progress = item.progress(at: manager.now)
+                let clockText = item.isPreparing
+                    ? String(Int(ceil(remaining)))
+                    : DurationParser.formatClock(remaining)
+                let secondsText = item.isPreparing ? "" : String(clockText.suffix(2))
+                let leadingTimeText = item.isPreparing ? clockText : String(clockText.dropLast(2))
+
+                ZStack {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+
+                    ZStack {
+                        Circle()
+                            .stroke(Color.black.opacity(0.30), lineWidth: 10.5)
+
+                        Circle()
+                            .trim(from: 0, to: CGFloat(progress))
+                            .stroke(
+                                Color.white.opacity(item.isPaused ? 0.55 : 0.96),
+                                style: StrokeStyle(lineWidth: 10.5, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                            .animation(.linear(duration: 0.1), value: progress)
+
+                        VStack(spacing: 4) {
+                            HStack(spacing: 0) {
+                                Text(leadingTimeText)
+                                    .monospacedDigit()
+
+                                Text(secondsText)
+                                    .monospacedDigit()
+                                    .contentTransition(.numericText(countsDown: true))
+                                    .animation(.snappy(duration: 0.32), value: secondsText)
+                            }
+                            .font(.system(size: 23, weight: .medium, design: .default).monospacedDigit())
+                            .foregroundStyle(Color.white.opacity(item.isPaused ? 0.72 : 0.98))
+                            .shadow(color: Color.black.opacity(0.22), radius: 2, x: 0, y: 1)
+                            .minimumScaleFactor(0.65)
+                            .lineLimit(1)
+
+                            if item.isPreparing {
+                                Text("GET READY")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(Color.white.opacity(0.62))
+                            }
+
+                            // Match Lucid: the duration label appears only while hovering.
+                            Text(compactDurationLabel(item.totalDuration))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.78))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .opacity(isHovering ? 1 : 0)
+                                .offset(y: isHovering ? 0 : 3)
+                                .animation(.easeInOut(duration: 0.18), value: isHovering)
+
+                            if item.isCompleted || item.isPaused {
+                                Text(item.isCompleted ? "Done" : "Paused")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(Color.white.opacity(0.72))
+                            }
+                        }
+                        .frame(maxWidth: 130)
+                        .zIndex(2)
+                    }
+                    .frame(width: 154, height: 154)
+                    .offset(y: isHovering ? -7 : 0)
+                    .animation(.spring(response: 0.38, dampingFraction: 0.82), value: isHovering)
+
+                    HStack {
+                        controlButton(
+                            systemName: item.isRunning ? "pause.fill" : "play.fill",
+                            help: item.isRunning ? "Pause timer" : "Resume timer"
+                        ) {
+                            manager.togglePauseResume(id: timerID)
+                        }
+
+                        Spacer()
+
+                        controlButton(systemName: "xmark", help: "Close timer") {
+                            manager.deleteTimer(id: timerID)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 14)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .opacity(isHovering ? 1 : 0)
+                    .offset(y: isHovering ? 0 : 6)
+                    .allowsHitTesting(isHovering)
+                    .animation(
+                        .spring(response: 0.34, dampingFraction: 0.82)
+                            .delay(isHovering ? 0.06 : 0),
+                        value: isHovering
+                    )
+                }
+                .frame(width: 200, height: 200)
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .onHover { hovering in
+                    guard hovering != isHovering else { return }
+                    isHovering = hovering
+                }
+                .background(Color.clear)
+            } else {
+                Color.clear.frame(width: 200, height: 200)
+            }
+        }
+        .background(Color.clear)
+    }
+
+    private func controlButton(
+        systemName: String,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.94))
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Color.black.opacity(0.48)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
+    private func compactDurationLabel(_ duration: TimeInterval) -> String {
+        let total = max(1, Int(duration.rounded()))
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let seconds = total % 60
+
+        if hours > 0 {
+            return minutes > 0 ? "\(hours) hr \(minutes) min" : "\(hours) hrs"
+        }
+        if minutes > 0 {
+            return minutes == 1 ? "1 min" : "\(minutes) mins"
+        }
+        return seconds == 1 ? "1 sec" : "\(seconds) secs"
+    }
+}

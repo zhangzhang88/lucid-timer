@@ -1,0 +1,67 @@
+import Foundation
+
+public struct TimerItem: Identifiable, Sendable, Equatable {
+    public enum State: Sendable, Equatable {
+        case preparing(deadline: TimeInterval, duration: TimeInterval)
+        case running(deadline: TimeInterval)
+        case paused(remaining: TimeInterval)
+        case completed
+    }
+
+    public let id: UUID
+    public let totalDuration: TimeInterval
+    public let durationLabel: String
+    public var state: State
+
+    public init(
+        id: UUID = UUID(),
+        totalDuration: TimeInterval,
+        durationLabel: String? = nil,
+        state: State
+    ) {
+        self.id = id
+        self.totalDuration = max(0.001, totalDuration)
+        self.durationLabel = durationLabel ?? DurationParser.formatDurationLabel(totalDuration)
+        self.state = state
+    }
+
+    public var isPreparing: Bool {
+        if case .preparing = state { return true }
+        return false
+    }
+
+    public var isRunning: Bool {
+        if case .running = state { return true }
+        return false
+    }
+
+    public var isPaused: Bool {
+        if case .paused = state { return true }
+        return false
+    }
+
+    public var isCompleted: Bool {
+        if case .completed = state { return true }
+        return false
+    }
+
+    public func remaining(at now: TimeInterval) -> TimeInterval {
+        switch state {
+        case .preparing(let deadline, _):
+            return max(0, deadline - now)
+        case .running(let deadline):
+            return max(0, deadline - now)
+        case .paused(let remaining):
+            return max(0, remaining)
+        case .completed:
+            return 0
+        }
+    }
+
+    public func progress(at now: TimeInterval) -> Double {
+        if case .preparing = state { return 1 }
+        let rem = remaining(at: now)
+        guard totalDuration > 0 else { return 0 }
+        return min(1, max(0, rem / totalDuration))
+    }
+}
