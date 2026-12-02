@@ -3,14 +3,20 @@ import SwiftUI
 
 public struct MenuBarPopoverView: View {
     @ObservedObject var manager: TimerManager
+    var onTimerSubmitted: (() -> Void)?
     var onQuit: (() -> Void)?
 
     @State private var inputText: String = ""
     @State private var showInvalidHint: Bool = false
     @AppStorage("LucidTimer.preparationCountdownEnabled") private var preparationCountdownEnabled = true
 
-    public init(manager: TimerManager, onQuit: (() -> Void)? = nil) {
+    public init(
+        manager: TimerManager,
+        onTimerSubmitted: (() -> Void)? = nil,
+        onQuit: (() -> Void)? = nil
+    ) {
         self.manager = manager
+        self.onTimerSubmitted = onTimerSubmitted
         self.onQuit = onQuit
     }
 
@@ -129,6 +135,7 @@ public struct MenuBarPopoverView: View {
         if manager.createTimer(from: trimmed, preparationSeconds: preparationCountdownEnabled ? 5 : 0) != nil {
             inputText = ""
             showInvalidHint = false
+            onTimerSubmitted?()
         } else {
             showInvalidHint = true
         }

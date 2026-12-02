@@ -1,6 +1,6 @@
-# Lucid Timer 0.1.0 (Build 3) Beta — Release Notes
+# Lucid Timer 0.1.0 (Build 4) Beta — Release Notes
 
-- **版本**：0.1.0 (Build 3) — Internal Beta
+- **版本**：0.1.0 (Build 4) — Internal Beta
 - **Bundle ID**：`com.future.lucidtimer`
 - **应用分类**：Utilities（`public.app-category.utilities`）
 - **目标架构**：Apple Silicon（`arm64`）
@@ -26,10 +26,10 @@
 16. 多任务增加或删除时菜单栏弹窗高度自动展开/收缩。
 17. 支持自然语言时间输入（如 `30 sec`、`25 min`、`1 hr`、`1 hr, 20 min, 10 sec` 等）。
 
-## 本次更新（Build 3）
+## 本次更新（Build 4）
 
-- 将预备倒计时从 3 秒调整为 **5 秒（`5 sec prep`）**。
-- 开启 `5 sec prep` 的任务在完成后点击悬浮窗左下角播放按钮重新开始时，会自动再次执行 5 秒预备倒计时（选择 `Start now` 的任务则保持立即开始）。
+- 输入时间并按下回车创建计时任务后，菜单栏弹窗自动隐藏；再次点击顶部菜单栏图标时重新显示。
+- 继承 Build 3：5 秒预备倒计时（`5 sec prep`），且开启 5 秒预备的任务完成后点击播放按钮重新开始时同样先执行 5 秒预备倒计时。
 - 继承 Build 2：修复悬浮窗总时长截断秒数问题，并新增任务重复执行次数显示（`2次`、`3次`……）。
 
 ## 签名、公证与已知限制

@@ -34,7 +34,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             self.createdCount += 1
             self.windowControllers[item.id] = controller
             controller.window?.orderFrontRegardless()
-            self.updatePopoverSize(animated: true)
+            self.updatePopoverSize(animated: false)
         }
 
         timerManager.onTimerRemoved = { [weak self] id in
@@ -98,6 +98,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let rootView = MenuBarPopoverView(
             manager: timerManager,
+            onTimerSubmitted: { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.popover?.performClose(nil)
+                }
+            },
             onQuit: { NSApp.terminate(nil) }
         )
         let hostingController = NSHostingController(rootView: rootView)
