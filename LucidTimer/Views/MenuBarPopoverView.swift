@@ -33,7 +33,7 @@ public struct MenuBarPopoverView: View {
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.55))
                     Picker("Start mode", selection: $preparationCountdownEnabled) {
-                        Text("3 sec prep").tag(true)
+                        Text("5 sec prep").tag(true)
                         Text("Start now").tag(false)
                     }
                     .pickerStyle(.segmented)
@@ -126,7 +126,7 @@ public struct MenuBarPopoverView: View {
         let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
-        if manager.createTimer(from: trimmed, preparationSeconds: preparationCountdownEnabled ? 3 : 0) != nil {
+        if manager.createTimer(from: trimmed, preparationSeconds: preparationCountdownEnabled ? 5 : 0) != nil {
             inputText = ""
             showInvalidHint = false
         } else {

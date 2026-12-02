@@ -96,8 +96,8 @@ public struct FloatingTimerView: View {
 
                     HStack {
                         controlButton(
-                            systemName: item.isRunning ? "pause.fill" : "play.fill",
-                            help: item.isCompleted ? "Restart timer" : (item.isRunning ? "Pause timer" : "Resume timer")
+                            systemName: (item.isRunning || item.isPreparing) ? "pause.fill" : "play.fill",
+                            help: item.isCompleted ? "Restart timer" : ((item.isRunning || item.isPreparing) ? "Pause timer" : "Resume timer")
                         ) {
                             manager.togglePauseResume(id: timerID)
                         }

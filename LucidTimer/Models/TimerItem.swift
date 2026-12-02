@@ -13,19 +13,22 @@ public struct TimerItem: Identifiable, Sendable, Equatable {
     public let durationLabel: String
     public var state: State
     public var runCount: Int
+    public let preparationSeconds: Int
 
     public init(
         id: UUID = UUID(),
         totalDuration: TimeInterval,
         durationLabel: String? = nil,
         state: State,
-        runCount: Int = 1
+        runCount: Int = 1,
+        preparationSeconds: Int = 0
     ) {
         self.id = id
         self.totalDuration = max(0.001, totalDuration)
         self.durationLabel = durationLabel ?? DurationParser.formatDurationLabel(totalDuration)
         self.state = state
         self.runCount = max(1, runCount)
+        self.preparationSeconds = max(0, preparationSeconds)
     }
 
     public var isPreparing: Bool {

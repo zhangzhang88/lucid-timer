@@ -29,7 +29,7 @@ public final class TimerManager: ObservableObject {
     isolated deinit { ticker?.invalidate() }
 
     @discardableResult
-    public func createTimer(from input: String, preparationSeconds: Int = 3) -> TimerItem? {
+    public func createTimer(from input: String, preparationSeconds: Int = 5) -> TimerItem? {
         guard let duration = DurationParser.parse(input) else { return nil }
         return createTimer(duration: duration, preparationSeconds: preparationSeconds)
     }
@@ -38,22 +38,24 @@ public final class TimerManager: ObservableObject {
     public func createTimer(
         duration: TimeInterval,
         label: String? = nil,
-        preparationSeconds: Int = 3
+        preparationSeconds: Int = 5
     ) -> TimerItem {
         let current = clock()
         now = current
         let safeDuration = max(0.001, duration)
+        let safePrep = max(0, preparationSeconds)
         let item = TimerItem(
             totalDuration: safeDuration,
             durationLabel: label,
-            state: preparationSeconds > 0
-                ? .preparing(deadline: current + Double(preparationSeconds), duration: safeDuration)
-                : .running(deadline: current + safeDuration)
+            state: safePrep > 0
+                ? .preparing(deadline: current + Double(safePrep), duration: safeDuration)
+                : .running(deadline: current + safeDuration),
+            preparationSeconds: safePrep
         )
         timers.insert(item, at: 0)
-        if preparationSeconds > 0 {
-            lastPreparationSecond[item.id] = preparationSeconds
-            onPreparationTick?(preparationSeconds)
+        if safePrep > 0 {
+            lastPreparationSecond[item.id] = safePrep
+            onPreparationTick?(safePrep)
         } else {
             onTimerStarted?()
         }
@@ -100,9 +102,19 @@ public final class TimerManager: ObservableObject {
         let current = clock()
         now = current
         timers[index].runCount += 1
-        lastPreparationSecond.removeValue(forKey: id)
-        timers[index].state = .running(deadline: current + timers[index].totalDuration)
-        onTimerStarted?()
+        let prep = timers[index].preparationSeconds
+        if prep > 0 {
+            timers[index].state = .preparing(
+                deadline: current + Double(prep),
+                duration: timers[index].totalDuration
+            )
+            lastPreparationSecond[id] = prep
+            onPreparationTick?(prep)
+        } else {
+            lastPreparationSecond.removeValue(forKey: id)
+            timers[index].state = .running(deadline: current + timers[index].totalDuration)
+            onTimerStarted?()
+        }
         ensureTickerRunningIfNeeded()
     }
 

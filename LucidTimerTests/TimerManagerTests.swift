@@ -85,7 +85,7 @@ final class TimerManagerTests: XCTestCase {
         XCTAssertEqual(removedIDs, [shortTimer.id])
     }
 
-    func testThreeSecondPreparationCountdownAndStartTransition() throws {
+    func testFiveSecondPreparationCountdownAndStartTransition() throws {
         let clock = FakeClock()
         let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
 
@@ -98,19 +98,18 @@ final class TimerManagerTests: XCTestCase {
 
         let item = try XCTUnwrap(manager.createTimer(from: "10 sec"))
         XCTAssertTrue(item.isPreparing)
-        XCTAssertEqual(prepTicks, [3])
+        XCTAssertEqual(item.preparationSeconds, 5)
+        XCTAssertEqual(prepTicks, [5])
         XCTAssertEqual(startCount, 0)
 
-        clock.now += 1.1
-        manager.tick()
-        XCTAssertEqual(prepTicks, [3, 2])
+        for _ in 0..<4 {
+            clock.now += 1.0
+            manager.tick()
+        }
+        XCTAssertEqual(prepTicks, [5, 4, 3, 2, 1])
         XCTAssertTrue(try XCTUnwrap(manager.timer(for: item.id)).isPreparing)
 
         clock.now += 1.0
-        manager.tick()
-        XCTAssertEqual(prepTicks, [3, 2, 1])
-
-        clock.now += 0.9
         manager.tick()
         let running = try XCTUnwrap(manager.timer(for: item.id))
         XCTAssertTrue(running.isRunning)
@@ -121,6 +120,59 @@ final class TimerManagerTests: XCTestCase {
         manager.tick()
         XCTAssertTrue(try XCTUnwrap(manager.timer(for: item.id)).isCompleted)
         XCTAssertEqual(completedIDs, [item.id])
+    }
+
+    func testRestartPreservesFiveSecondPreparationSetting() throws {
+        let clock = FakeClock()
+        let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
+
+        var prepTicks: [Int] = []
+        var startCount = 0
+        manager.onPreparationTick = { prepTicks.append($0) }
+        manager.onTimerStarted = { startCount += 1 }
+
+        let item = try XCTUnwrap(manager.createTimer(from: "10 sec"))
+        XCTAssertEqual(item.runCount, 1)
+        XCTAssertEqual(prepTicks, [5])
+
+        clock.now += 5.0
+        manager.tick()
+        XCTAssertEqual(startCount, 1)
+
+        clock.now += 10.0
+        manager.tick()
+        XCTAssertTrue(try XCTUnwrap(manager.timer(for: item.id)).isCompleted)
+
+        // Restarting a 5-sec-prep timer must run the 5-sec prep countdown again
+        prepTicks.removeAll()
+        manager.togglePauseResume(id: item.id)
+        let secondPrep = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(secondPrep.isPreparing)
+        XCTAssertEqual(secondPrep.runCount, 2)
+        XCTAssertEqual(prepTicks, [5])
+        XCTAssertEqual(startCount, 1)
+
+        for _ in 0..<4 {
+            clock.now += 1.0
+            manager.tick()
+        }
+        XCTAssertEqual(prepTicks, [5, 4, 3, 2, 1])
+
+        clock.now += 1.0
+        manager.tick()
+        XCTAssertTrue(try XCTUnwrap(manager.timer(for: item.id)).isRunning)
+        XCTAssertEqual(startCount, 2)
+
+        clock.now += 10.0
+        manager.tick()
+        XCTAssertTrue(try XCTUnwrap(manager.timer(for: item.id)).isCompleted)
+
+        prepTicks.removeAll()
+        manager.togglePauseResume(id: item.id)
+        let thirdPrep = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(thirdPrep.isPreparing)
+        XCTAssertEqual(thirdPrep.runCount, 3)
+        XCTAssertEqual(prepTicks, [5])
     }
 
     func testCancellingPreparationPausesAtFullDurationWithoutStartCue() throws {
