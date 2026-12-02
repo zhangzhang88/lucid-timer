@@ -35,7 +35,7 @@ final class TimerManagerTests: XCTestCase {
         let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
 
         let item = try XCTUnwrap(manager.createTimer(from: "25 minutes", preparationSeconds: 0))
-        XCTAssertEqual(item.runCount, 1)
+        XCTAssertEqual(item.completedCount, 0)
         clock.now += 300 // 5 minutes elapsed -> 20 minutes remaining
         manager.pause(id: item.id)
 
@@ -45,7 +45,7 @@ final class TimerManagerTests: XCTestCase {
 
         let paused = try XCTUnwrap(manager.timer(for: item.id))
         XCTAssertTrue(paused.isPaused)
-        XCTAssertEqual(paused.runCount, 1)
+        XCTAssertEqual(paused.completedCount, 0)
         XCTAssertEqual(paused.remaining(at: manager.now), 1200, accuracy: 0.001)
 
         manager.resume(id: item.id)
@@ -54,7 +54,7 @@ final class TimerManagerTests: XCTestCase {
 
         let resumed = try XCTUnwrap(manager.timer(for: item.id))
         XCTAssertTrue(resumed.isRunning)
-        XCTAssertEqual(resumed.runCount, 1)
+        XCTAssertEqual(resumed.completedCount, 0)
         XCTAssertEqual(resumed.remaining(at: manager.now), 1000, accuracy: 0.001)
     }
 
@@ -132,23 +132,26 @@ final class TimerManagerTests: XCTestCase {
         manager.onTimerStarted = { startCount += 1 }
 
         let item = try XCTUnwrap(manager.createTimer(from: "10 sec"))
-        XCTAssertEqual(item.runCount, 1)
+        XCTAssertEqual(item.completedCount, 0)
         XCTAssertEqual(prepTicks, [5])
 
         clock.now += 5.0
         manager.tick()
         XCTAssertEqual(startCount, 1)
+        XCTAssertEqual(try XCTUnwrap(manager.timer(for: item.id)).completedCount, 0)
 
         clock.now += 10.0
         manager.tick()
-        XCTAssertTrue(try XCTUnwrap(manager.timer(for: item.id)).isCompleted)
+        let firstDone = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(firstDone.isCompleted)
+        XCTAssertEqual(firstDone.completedCount, 1)
 
-        // Restarting a 5-sec-prep timer must run the 5-sec prep countdown again
+        // Restarting a 5-sec-prep timer must run the 5-sec prep countdown again, keeping completedCount == 1
         prepTicks.removeAll()
         manager.togglePauseResume(id: item.id)
         let secondPrep = try XCTUnwrap(manager.timer(for: item.id))
         XCTAssertTrue(secondPrep.isPreparing)
-        XCTAssertEqual(secondPrep.runCount, 2)
+        XCTAssertEqual(secondPrep.completedCount, 1)
         XCTAssertEqual(prepTicks, [5])
         XCTAssertEqual(startCount, 1)
 
@@ -165,13 +168,15 @@ final class TimerManagerTests: XCTestCase {
 
         clock.now += 10.0
         manager.tick()
-        XCTAssertTrue(try XCTUnwrap(manager.timer(for: item.id)).isCompleted)
+        let secondDone = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(secondDone.isCompleted)
+        XCTAssertEqual(secondDone.completedCount, 2)
 
         prepTicks.removeAll()
         manager.togglePauseResume(id: item.id)
         let thirdPrep = try XCTUnwrap(manager.timer(for: item.id))
         XCTAssertTrue(thirdPrep.isPreparing)
-        XCTAssertEqual(thirdPrep.runCount, 3)
+        XCTAssertEqual(thirdPrep.completedCount, 2)
         XCTAssertEqual(prepTicks, [5])
     }
 
@@ -219,33 +224,43 @@ final class TimerManagerTests: XCTestCase {
 
         let item = try XCTUnwrap(manager.createTimer(from: "5 sec", preparationSeconds: 0))
         XCTAssertEqual(startCount, 1)
-        XCTAssertEqual(item.runCount, 1)
+        XCTAssertEqual(item.completedCount, 0)
 
         clock.now += 5.0
         manager.tick()
-        XCTAssertTrue(try XCTUnwrap(manager.timer(for: item.id)).isCompleted)
+        let firstCompleted = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(firstCompleted.isCompleted)
+        XCTAssertEqual(firstCompleted.completedCount, 1)
 
         manager.togglePauseResume(id: item.id)
         let secondRun = try XCTUnwrap(manager.timer(for: item.id))
         XCTAssertTrue(secondRun.isRunning)
-        XCTAssertEqual(secondRun.runCount, 2)
+        XCTAssertEqual(secondRun.completedCount, 1)
         XCTAssertEqual(secondRun.remaining(at: manager.now), 5.0, accuracy: 0.001)
         XCTAssertEqual(startCount, 2)
 
         clock.now += 5.0
         manager.tick()
-        XCTAssertTrue(try XCTUnwrap(manager.timer(for: item.id)).isCompleted)
+        let secondCompleted = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(secondCompleted.isCompleted)
+        XCTAssertEqual(secondCompleted.completedCount, 2)
 
         manager.togglePauseResume(id: item.id)
         let thirdRun = try XCTUnwrap(manager.timer(for: item.id))
         XCTAssertTrue(thirdRun.isRunning)
-        XCTAssertEqual(thirdRun.runCount, 3)
+        XCTAssertEqual(thirdRun.completedCount, 2)
         XCTAssertEqual(startCount, 3)
 
-        // Pausing and resuming during run 3 must not increment runCount
+        // Pausing and resuming during run 3 must not increment completedCount
         manager.pause(id: item.id)
         manager.resume(id: item.id)
-        XCTAssertEqual(try XCTUnwrap(manager.timer(for: item.id)).runCount, 3)
+        XCTAssertEqual(try XCTUnwrap(manager.timer(for: item.id)).completedCount, 2)
+
+        clock.now += 5.0
+        manager.tick()
+        let thirdCompleted = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(thirdCompleted.isCompleted)
+        XCTAssertEqual(thirdCompleted.completedCount, 3)
     }
 
     func testEchoChimeResourceExistsInAppBundle() throws {
@@ -270,6 +285,7 @@ final class TimerManagerTests: XCTestCase {
         manager.tick()
         let completed = try XCTUnwrap(manager.timer(for: item.id))
         XCTAssertTrue(completed.isCompleted)
+        XCTAssertEqual(completed.completedCount, 1)
         XCTAssertEqual(try XCTUnwrap(completed.restElapsed(at: manager.now)), 0, accuracy: 0.001)
 
         clock.now += 75.0
@@ -280,7 +296,7 @@ final class TimerManagerTests: XCTestCase {
         manager.togglePauseResume(id: item.id)
         let restarted = try XCTUnwrap(manager.timer(for: item.id))
         XCTAssertTrue(restarted.isRunning)
-        XCTAssertEqual(restarted.runCount, 2)
+        XCTAssertEqual(restarted.completedCount, 1)
         XCTAssertNil(restarted.restElapsed(at: manager.now))
     }
 }

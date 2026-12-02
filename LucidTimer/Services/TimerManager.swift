@@ -73,6 +73,7 @@ public final class TimerManager: ObservableObject {
         case .running:
             let rem = timers[index].remaining(at: current)
             if rem <= 0 {
+                timers[index].completedCount += 1
                 timers[index].state = .completed(since: current)
                 onTimerCompleted?(id)
             } else {
@@ -102,7 +103,6 @@ public final class TimerManager: ObservableObject {
         guard let index = timers.firstIndex(where: { $0.id == id }) else { return }
         let current = clock()
         now = current
-        timers[index].runCount += 1
         let prep = timers[index].preparationSeconds
         if prep > 0 {
             timers[index].state = .preparing(
@@ -162,6 +162,7 @@ public final class TimerManager: ObservableObject {
                 }
             case .running(let deadline):
                 if deadline <= current {
+                    timers[idx].completedCount += 1
                     timers[idx].state = .completed(since: current)
                     completedIDs.append(timers[idx].id)
                 }

@@ -12,7 +12,7 @@ public struct TimerItem: Identifiable, Sendable, Equatable {
     public let totalDuration: TimeInterval
     public let durationLabel: String
     public var state: State
-    public var runCount: Int
+    public var completedCount: Int
     public let preparationSeconds: Int
 
     public init(
@@ -20,14 +20,14 @@ public struct TimerItem: Identifiable, Sendable, Equatable {
         totalDuration: TimeInterval,
         durationLabel: String? = nil,
         state: State,
-        runCount: Int = 1,
+        completedCount: Int = 0,
         preparationSeconds: Int = 0
     ) {
         self.id = id
         self.totalDuration = max(0.001, totalDuration)
         self.durationLabel = durationLabel ?? DurationParser.formatDurationLabel(totalDuration)
         self.state = state
-        self.runCount = max(1, runCount)
+        self.completedCount = max(0, completedCount)
         self.preparationSeconds = max(0, preparationSeconds)
     }
 

@@ -151,7 +151,7 @@ private struct TimerCardView: View {
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.runCount > 1 ? "\(item.durationLabel) · \(item.runCount)次" : item.durationLabel)
+                Text(item.completedCount > 0 ? "\(item.durationLabel) · \(item.completedCount)次" : item.durationLabel)
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.52))
                     .lineLimit(1)

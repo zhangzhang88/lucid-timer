@@ -107,8 +107,8 @@ public struct FloatingTimerView: View {
                     .offset(y: isHovering ? -7 : 0)
                     .animation(.spring(response: 0.38, dampingFraction: 0.82), value: isHovering)
 
-                    if item.runCount > 1 {
-                        Text("\(item.runCount)")
+                    if item.completedCount > 0 {
+                        Text("\(item.completedCount)")
                             .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(Color.white.opacity(0.88))
