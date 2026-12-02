@@ -10,6 +10,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var completionSounds: [ObjectIdentifier: NSSound] = [:]
     private var cueSounds: [NSSound] = []
     private var createdCount: Int = 0
+    private var wakeObserver: NSObjectProtocol?
 
     private let popoverWidth: CGFloat = 330
     private let basePopoverHeight: CGFloat = 224
@@ -21,6 +22,22 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         setupTimerCallbacks()
         setupStatusItem()
         setupPopover()
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.timerManager.tick()
+            }
+        }
+    }
+
+    public func applicationWillTerminate(_ notification: Notification) {
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+            self.wakeObserver = nil
+        }
     }
 
     private func setupTimerCallbacks() {

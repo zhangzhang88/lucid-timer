@@ -299,4 +299,11 @@ final class TimerManagerTests: XCTestCase {
         XCTAssertEqual(restarted.completedCount, 1)
         XCTAssertNil(restarted.restElapsed(at: manager.now))
     }
+
+    func testContinuousClockIsPositiveAndMonotonic() {
+        let t1 = TimerManager.continuousNow()
+        let t2 = TimerManager.continuousNow()
+        XCTAssertGreaterThan(t1, 0)
+        XCTAssertGreaterThanOrEqual(t2, t1)
+    }
 }

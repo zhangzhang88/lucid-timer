@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import Darwin
 
 @MainActor
 public final class TimerManager: ObservableObject {
@@ -18,8 +19,12 @@ public final class TimerManager: ObservableObject {
     private let autoStartTicker: Bool
     private var lastPreparationSecond: [UUID: Int] = [:]
 
+    public nonisolated static func continuousNow() -> TimeInterval {
+        TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000.0
+    }
+
     public init(
-        clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        clock: @escaping @Sendable () -> TimeInterval = { TimerManager.continuousNow() },
         autoStartTicker: Bool = true
     ) {
         self.clock = clock
