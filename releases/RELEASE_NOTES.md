@@ -1,6 +1,6 @@
-# Lucid Timer 0.1.0 (Build 1) Beta — Release Notes
+# Lucid Timer 0.1.0 (Build 2) Beta — Release Notes
 
-- **版本**：0.1.0 (Build 1) — Internal Beta
+- **版本**：0.1.0 (Build 2) — Internal Beta
 - **Bundle ID**：`com.future.lucidtimer`
 - **应用分类**：Utilities（`public.app-category.utilities`）
 - **目标架构**：Apple Silicon（`arm64`）
@@ -22,8 +22,14 @@
 12. 正式开始提示音（`Glass`）。
 13. 计时结束 Echo Chime 专属音效（内置于应用 `Resources`）。
 14. 支持暂停、继续、删除以及完成后重新开始。
-15. 多任务增加或删除时菜单栏弹窗高度自动展开/收缩。
-16. 支持自然语言时间输入（如 `30 sec`、`25 min`、`1 hr`、`1 hr, 20 min, 10 sec` 等）。
+15. **重复执行次数显示**：任务完成后点击左下角播放按钮重新开始时，悬浮窗顶部与菜单栏卡片自动显示当前执行次数（`2次`、`3次`……）。
+16. 多任务增加或删除时菜单栏弹窗高度自动展开/收缩。
+17. 支持自然语言时间输入（如 `30 sec`、`25 min`、`1 hr`、`1 hr, 20 min, 10 sec` 等）。
+
+## 本次更新（Build 2）
+
+- 修复悬浮窗鼠标悬停时总时长标签截断秒数的问题（例如 `1 min 5 sec` 现在完整显示，与菜单栏列表保持一致）。
+- 新增任务重复执行次数显示：任务完成后点击左下角播放按钮重新开始时，悬浮窗和菜单栏卡片会显示 `2次`、`3次` 等执行次数。
 
 ## 签名、公证与已知限制
 

@@ -35,6 +35,7 @@ final class TimerManagerTests: XCTestCase {
         let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
 
         let item = try XCTUnwrap(manager.createTimer(from: "25 minutes", preparationSeconds: 0))
+        XCTAssertEqual(item.runCount, 1)
         clock.now += 300 // 5 minutes elapsed -> 20 minutes remaining
         manager.pause(id: item.id)
 
@@ -44,6 +45,7 @@ final class TimerManagerTests: XCTestCase {
 
         let paused = try XCTUnwrap(manager.timer(for: item.id))
         XCTAssertTrue(paused.isPaused)
+        XCTAssertEqual(paused.runCount, 1)
         XCTAssertEqual(paused.remaining(at: manager.now), 1200, accuracy: 0.001)
 
         manager.resume(id: item.id)
@@ -52,6 +54,7 @@ final class TimerManagerTests: XCTestCase {
 
         let resumed = try XCTUnwrap(manager.timer(for: item.id))
         XCTAssertTrue(resumed.isRunning)
+        XCTAssertEqual(resumed.runCount, 1)
         XCTAssertEqual(resumed.remaining(at: manager.now), 1000, accuracy: 0.001)
     }
 
@@ -164,16 +167,33 @@ final class TimerManagerTests: XCTestCase {
 
         let item = try XCTUnwrap(manager.createTimer(from: "5 sec", preparationSeconds: 0))
         XCTAssertEqual(startCount, 1)
+        XCTAssertEqual(item.runCount, 1)
 
         clock.now += 5.0
         manager.tick()
         XCTAssertTrue(try XCTUnwrap(manager.timer(for: item.id)).isCompleted)
 
         manager.togglePauseResume(id: item.id)
-        let restarted = try XCTUnwrap(manager.timer(for: item.id))
-        XCTAssertTrue(restarted.isRunning)
-        XCTAssertEqual(restarted.remaining(at: manager.now), 5.0, accuracy: 0.001)
+        let secondRun = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(secondRun.isRunning)
+        XCTAssertEqual(secondRun.runCount, 2)
+        XCTAssertEqual(secondRun.remaining(at: manager.now), 5.0, accuracy: 0.001)
         XCTAssertEqual(startCount, 2)
+
+        clock.now += 5.0
+        manager.tick()
+        XCTAssertTrue(try XCTUnwrap(manager.timer(for: item.id)).isCompleted)
+
+        manager.togglePauseResume(id: item.id)
+        let thirdRun = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(thirdRun.isRunning)
+        XCTAssertEqual(thirdRun.runCount, 3)
+        XCTAssertEqual(startCount, 3)
+
+        // Pausing and resuming during run 3 must not increment runCount
+        manager.pause(id: item.id)
+        manager.resume(id: item.id)
+        XCTAssertEqual(try XCTUnwrap(manager.timer(for: item.id)).runCount, 3)
     }
 
     func testEchoChimeResourceExistsInAppBundle() throws {

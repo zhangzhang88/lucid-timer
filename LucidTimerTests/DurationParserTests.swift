@@ -41,6 +41,7 @@ final class DurationParserTests: XCTestCase {
         XCTAssertEqual(DurationParser.formatClock(4810), "1:20:10")
 
         XCTAssertEqual(DurationParser.formatDurationLabel(60), "1 min")
+        XCTAssertEqual(DurationParser.formatDurationLabel(65), "1 min 5 sec")
         XCTAssertEqual(DurationParser.formatDurationLabel(1500), "25 min")
         XCTAssertEqual(DurationParser.formatDurationLabel(4810), "1 hr 20 min 10 sec")
     }

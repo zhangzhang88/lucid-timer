@@ -99,6 +99,8 @@ public final class TimerManager: ObservableObject {
         guard let index = timers.firstIndex(where: { $0.id == id }) else { return }
         let current = clock()
         now = current
+        timers[index].runCount += 1
+        lastPreparationSecond.removeValue(forKey: id)
         timers[index].state = .running(deadline: current + timers[index].totalDuration)
         onTimerStarted?()
         ensureTickerRunningIfNeeded()

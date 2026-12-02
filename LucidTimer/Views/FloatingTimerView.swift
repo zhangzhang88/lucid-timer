@@ -40,6 +40,16 @@ public struct FloatingTimerView: View {
                             .animation(.linear(duration: 0.1), value: progress)
 
                         VStack(spacing: 4) {
+                            if item.runCount > 1 {
+                                Text("\(item.runCount)次")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Color.white.opacity(0.92))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(Color.white.opacity(0.16)))
+                            }
+
                             HStack(spacing: 0) {
                                 Text(leadingTimeText)
                                     .monospacedDigit()
@@ -62,11 +72,11 @@ public struct FloatingTimerView: View {
                             }
 
                             // Match Lucid: the duration label appears only while hovering.
-                            Text(compactDurationLabel(item.totalDuration))
+                            Text(item.durationLabel)
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(Color.white.opacity(0.78))
                                 .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
+                                .minimumScaleFactor(0.75)
                                 .opacity(isHovering ? 1 : 0)
                                 .offset(y: isHovering ? 0 : 3)
                                 .animation(.easeInOut(duration: 0.18), value: isHovering)
@@ -87,7 +97,7 @@ public struct FloatingTimerView: View {
                     HStack {
                         controlButton(
                             systemName: item.isRunning ? "pause.fill" : "play.fill",
-                            help: item.isRunning ? "Pause timer" : "Resume timer"
+                            help: item.isCompleted ? "Restart timer" : (item.isRunning ? "Pause timer" : "Resume timer")
                         ) {
                             manager.togglePauseResume(id: timerID)
                         }
@@ -140,20 +150,5 @@ public struct FloatingTimerView: View {
         }
         .buttonStyle(.plain)
         .help(help)
-    }
-
-    private func compactDurationLabel(_ duration: TimeInterval) -> String {
-        let total = max(1, Int(duration.rounded()))
-        let hours = total / 3600
-        let minutes = (total % 3600) / 60
-        let seconds = total % 60
-
-        if hours > 0 {
-            return minutes > 0 ? "\(hours) hr \(minutes) min" : "\(hours) hrs"
-        }
-        if minutes > 0 {
-            return minutes == 1 ? "1 min" : "\(minutes) mins"
-        }
-        return seconds == 1 ? "1 sec" : "\(seconds) secs"
     }
 }
