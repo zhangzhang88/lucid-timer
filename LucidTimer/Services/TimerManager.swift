@@ -14,6 +14,7 @@ public final class TimerManager: ObservableObject {
 
     private let clock: @Sendable () -> TimeInterval
     private var ticker: Timer?
+    private var tickerInterval: TimeInterval?
     private let autoStartTicker: Bool
     private var lastPreparationSecond: [UUID: Int] = [:]
 
@@ -59,7 +60,7 @@ public final class TimerManager: ObservableObject {
         } else {
             onTimerStarted?()
         }
-        ensureTickerRunningIfNeeded()
+        updateTickerIfNeeded()
         onTimerCreated?(item)
         return item
     }
@@ -72,7 +73,7 @@ public final class TimerManager: ObservableObject {
         case .running:
             let rem = timers[index].remaining(at: current)
             if rem <= 0 {
-                timers[index].state = .completed
+                timers[index].state = .completed(since: current)
                 onTimerCompleted?(id)
             } else {
                 timers[index].state = .paused(remaining: rem)
@@ -84,7 +85,7 @@ public final class TimerManager: ObservableObject {
         case .paused, .completed:
             return
         }
-        stopTickerIfIdle()
+        updateTickerIfNeeded()
     }
 
     public func resume(id: UUID) {
@@ -94,7 +95,7 @@ public final class TimerManager: ObservableObject {
         guard case .paused(let rem) = timers[index].state else { return }
         timers[index].state = .running(deadline: current + rem)
         onTimerStarted?()
-        ensureTickerRunningIfNeeded()
+        updateTickerIfNeeded()
     }
 
     public func restart(id: UUID) {
@@ -115,7 +116,7 @@ public final class TimerManager: ObservableObject {
             timers[index].state = .running(deadline: current + timers[index].totalDuration)
             onTimerStarted?()
         }
-        ensureTickerRunningIfNeeded()
+        updateTickerIfNeeded()
     }
 
     public func togglePauseResume(id: UUID) {
@@ -131,7 +132,7 @@ public final class TimerManager: ObservableObject {
         guard let index = timers.firstIndex(where: { $0.id == id }) else { return }
         timers.remove(at: index)
         lastPreparationSecond.removeValue(forKey: id)
-        stopTickerIfIdle()
+        updateTickerIfNeeded()
         onTimerRemoved?(id)
     }
 
@@ -140,7 +141,6 @@ public final class TimerManager: ObservableObject {
     public func tick() {
         let current = clock()
         now = current
-        var hasActive = false
         var completedIDs: [UUID] = []
         var preparationTicks: [Int] = []
         var didStart = false
@@ -154,7 +154,6 @@ public final class TimerManager: ObservableObject {
                     lastPreparationSecond.removeValue(forKey: timers[idx].id)
                     didStart = true
                 } else {
-                    hasActive = true
                     let second = Int(ceil(remaining))
                     if lastPreparationSecond[timers[idx].id] != second {
                         lastPreparationSecond[timers[idx].id] = second
@@ -163,10 +162,8 @@ public final class TimerManager: ObservableObject {
                 }
             case .running(let deadline):
                 if deadline <= current {
-                    timers[idx].state = .completed
+                    timers[idx].state = .completed(since: current)
                     completedIDs.append(timers[idx].id)
-                } else {
-                    hasActive = true
                 }
             case .paused, .completed:
                 break
@@ -176,23 +173,30 @@ public final class TimerManager: ObservableObject {
         preparationTicks.forEach { onPreparationTick?($0) }
         if didStart { onTimerStarted?() }
         completedIDs.forEach { onTimerCompleted?($0) }
-        if !hasActive { stopTickerIfIdle() }
+        updateTickerIfNeeded()
     }
 
-    private func ensureTickerRunningIfNeeded() {
-        guard autoStartTicker, ticker == nil,
-              timers.contains(where: { $0.isRunning || $0.isPreparing }) else { return }
-        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+    private func updateTickerIfNeeded() {
+        guard autoStartTicker else { return }
+        let desiredInterval: TimeInterval?
+        if timers.contains(where: { $0.isRunning || $0.isPreparing }) {
+            desiredInterval = 0.1
+        } else if timers.contains(where: { $0.isCompleted }) {
+            desiredInterval = 1.0
+        } else {
+            desiredInterval = nil
+        }
+
+        guard desiredInterval != tickerInterval else { return }
+        ticker?.invalidate()
+        ticker = nil
+        tickerInterval = desiredInterval
+
+        guard let interval = desiredInterval else { return }
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in self?.tick() }
         }
         RunLoop.main.add(timer, forMode: .common)
         ticker = timer
-    }
-
-    private func stopTickerIfIdle() {
-        if !timers.contains(where: { $0.isRunning || $0.isPreparing }) {
-            ticker?.invalidate()
-            ticker = nil
-        }
     }
 }

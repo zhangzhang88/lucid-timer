@@ -258,4 +258,29 @@ final class TimerManagerTests: XCTestCase {
         let data = try Data(contentsOf: url)
         XCTAssertFalse(data.isEmpty)
     }
+
+    func testCompletedTimerTracksRestElapsedAndResetsOnRestart() throws {
+        let clock = FakeClock()
+        let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
+
+        let item = try XCTUnwrap(manager.createTimer(from: "10 sec", preparationSeconds: 0))
+        XCTAssertNil(item.restElapsed(at: clock.now))
+
+        clock.now += 10.0
+        manager.tick()
+        let completed = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(completed.isCompleted)
+        XCTAssertEqual(try XCTUnwrap(completed.restElapsed(at: manager.now)), 0, accuracy: 0.001)
+
+        clock.now += 75.0
+        manager.tick()
+        let resting = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertEqual(try XCTUnwrap(resting.restElapsed(at: manager.now)), 75.0, accuracy: 0.001)
+
+        manager.togglePauseResume(id: item.id)
+        let restarted = try XCTUnwrap(manager.timer(for: item.id))
+        XCTAssertTrue(restarted.isRunning)
+        XCTAssertEqual(restarted.runCount, 2)
+        XCTAssertNil(restarted.restElapsed(at: manager.now))
+    }
 }

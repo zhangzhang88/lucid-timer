@@ -112,6 +112,16 @@ public enum DurationParser {
             : String(format: "%02d:%02d", minutes, remainder)
     }
 
+    public static func formatElapsedClock(_ elapsed: TimeInterval) -> String {
+        let seconds = max(0, Int(floor(elapsed)))
+        let hours = seconds / 3600
+        let minutes = (seconds % 3600) / 60
+        let remainder = seconds % 60
+        return hours > 0
+            ? String(format: "%d:%02d:%02d", hours, minutes, remainder)
+            : String(format: "%02d:%02d", minutes, remainder)
+    }
+
     public static func formatDurationLabel(_ duration: TimeInterval) -> String {
         let total = max(1, Int(duration.rounded()))
         let hours = total / 3600

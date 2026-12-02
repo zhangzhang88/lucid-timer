@@ -5,7 +5,7 @@ public struct TimerItem: Identifiable, Sendable, Equatable {
         case preparing(deadline: TimeInterval, duration: TimeInterval)
         case running(deadline: TimeInterval)
         case paused(remaining: TimeInterval)
-        case completed
+        case completed(since: TimeInterval)
     }
 
     public let id: UUID
@@ -69,5 +69,10 @@ public struct TimerItem: Identifiable, Sendable, Equatable {
         let rem = remaining(at: now)
         guard totalDuration > 0 else { return 0 }
         return min(1, max(0, rem / totalDuration))
+    }
+
+    public func restElapsed(at now: TimeInterval) -> TimeInterval? {
+        guard case .completed(let since) = state else { return nil }
+        return max(0, now - since)
     }
 }

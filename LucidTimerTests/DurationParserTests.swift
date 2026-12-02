@@ -45,4 +45,12 @@ final class DurationParserTests: XCTestCase {
         XCTAssertEqual(DurationParser.formatDurationLabel(1500), "25 min")
         XCTAssertEqual(DurationParser.formatDurationLabel(4810), "1 hr 20 min 10 sec")
     }
+
+    func testFormatsElapsedClock() {
+        XCTAssertEqual(DurationParser.formatElapsedClock(0), "00:00")
+        XCTAssertEqual(DurationParser.formatElapsedClock(0.9), "00:00")
+        XCTAssertEqual(DurationParser.formatElapsedClock(1), "00:01")
+        XCTAssertEqual(DurationParser.formatElapsedClock(65.8), "01:05")
+        XCTAssertEqual(DurationParser.formatElapsedClock(3661), "1:01:01")
+    }
 }

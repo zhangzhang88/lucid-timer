@@ -167,9 +167,16 @@ private struct TimerCardView: View {
                             .foregroundStyle(Color.white.opacity(0.98))
                     }
                 } else if item.isCompleted {
-                    Text("Done")
-                        .font(.system(size: 25, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color.white.opacity(0.96))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("休息中...")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.62))
+                        Text(DurationParser.formatElapsedClock(item.restElapsed(at: now) ?? 0))
+                            .font(.system(size: 23, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.white.opacity(0.96))
+                            .lineLimit(1)
+                    }
                 } else {
                     Text(DurationParser.formatClock(item.remaining(at: now)))
                         .font(.system(size: 25, weight: .semibold, design: .monospaced))

@@ -52,11 +52,24 @@ public struct FloatingTimerView: View {
 
                             if item.isCompleted {
                                 Text("休息中...")
-                                    .font(.system(size: 20, weight: .medium))
+                                    .font(.system(size: 19, weight: .medium))
                                     .foregroundStyle(Color.white.opacity(0.98))
                                     .shadow(color: Color.black.opacity(0.22), radius: 2, x: 0, y: 1)
+                                    .multilineTextAlignment(.center)
                                     .minimumScaleFactor(0.75)
                                     .lineLimit(1)
+
+                                Text(
+                                    isHovering
+                                        ? item.durationLabel
+                                        : DurationParser.formatElapsedClock(item.restElapsed(at: manager.now) ?? 0)
+                                )
+                                .font(.system(size: isHovering ? 11.5 : 13, weight: .medium, design: .default).monospacedDigit())
+                                .foregroundStyle(Color.white.opacity(0.78))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .frame(height: 16)
+                                .animation(.easeInOut(duration: 0.18), value: isHovering)
                             } else {
                                 HStack(spacing: 0) {
                                     Text(leadingTimeText)
@@ -72,28 +85,28 @@ public struct FloatingTimerView: View {
                                 .shadow(color: Color.black.opacity(0.22), radius: 2, x: 0, y: 1)
                                 .minimumScaleFactor(0.65)
                                 .lineLimit(1)
-                            }
 
-                            if item.isPreparing {
-                                Text("GET READY")
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(Color.white.opacity(0.62))
-                            }
+                                if item.isPreparing {
+                                    Text("GET READY")
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(Color.white.opacity(0.62))
+                                }
 
-                            // Match Lucid: the duration label appears only while hovering.
-                            Text(item.durationLabel)
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(Color.white.opacity(0.78))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                                .opacity(isHovering ? 1 : 0)
-                                .offset(y: isHovering ? 0 : 3)
-                                .animation(.easeInOut(duration: 0.18), value: isHovering)
+                                // Match Lucid: the duration label appears only while hovering.
+                                Text(item.durationLabel)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(Color.white.opacity(0.78))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                    .opacity(isHovering ? 1 : 0)
+                                    .offset(y: isHovering ? 0 : 3)
+                                    .animation(.easeInOut(duration: 0.18), value: isHovering)
 
-                            if item.isCompleted || item.isPaused {
-                                Text(item.isCompleted ? "Done" : "Paused")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(Color.white.opacity(0.72))
+                                if item.isPaused {
+                                    Text("Paused")
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(Color.white.opacity(0.72))
+                                }
                             }
                         }
                         .frame(maxWidth: 130)
