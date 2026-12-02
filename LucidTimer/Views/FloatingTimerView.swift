@@ -40,16 +40,6 @@ public struct FloatingTimerView: View {
                             .animation(.linear(duration: 0.1), value: progress)
 
                         VStack(spacing: 4) {
-                            if item.runCount > 1 {
-                                Text("\(item.runCount)次")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(Color.white.opacity(0.92))
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(Capsule().fill(Color.white.opacity(0.16)))
-                            }
-
                             if item.isCompleted {
                                 Text("休息中...")
                                     .font(.system(size: 19, weight: .medium))
@@ -93,14 +83,14 @@ public struct FloatingTimerView: View {
                                 }
 
                                 // Match Lucid: the duration label appears only while hovering.
-                                Text(item.durationLabel)
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(Color.white.opacity(0.78))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                                    .opacity(isHovering ? 1 : 0)
-                                    .offset(y: isHovering ? 0 : 3)
-                                    .animation(.easeInOut(duration: 0.18), value: isHovering)
+                                if isHovering {
+                                    Text(item.durationLabel)
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(Color.white.opacity(0.78))
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.75)
+                                        .transition(.opacity)
+                                }
 
                                 if item.isPaused {
                                     Text("Paused")
@@ -110,11 +100,33 @@ public struct FloatingTimerView: View {
                             }
                         }
                         .frame(maxWidth: 130)
+                        .animation(.easeInOut(duration: 0.18), value: isHovering)
                         .zIndex(2)
                     }
                     .frame(width: 154, height: 154)
                     .offset(y: isHovering ? -7 : 0)
                     .animation(.spring(response: 0.38, dampingFraction: 0.82), value: isHovering)
+
+                    if item.runCount > 1 {
+                        Text("\(item.runCount)")
+                            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.white.opacity(0.88))
+                            .padding(.horizontal, 6)
+                            .frame(minWidth: 22, minHeight: 22)
+                            .background(
+                                Capsule()
+                                    .fill(Color.black.opacity(0.32))
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                                    )
+                            )
+                            .padding(.top, 14)
+                            .padding(.leading, 14)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .allowsHitTesting(false)
+                    }
 
                     HStack {
                         controlButton(
