@@ -50,20 +50,29 @@ public struct FloatingTimerView: View {
                                     .background(Capsule().fill(Color.white.opacity(0.16)))
                             }
 
-                            HStack(spacing: 0) {
-                                Text(leadingTimeText)
-                                    .monospacedDigit()
+                            if item.isCompleted {
+                                Text("休息中...")
+                                    .font(.system(size: 20, weight: .medium))
+                                    .foregroundStyle(Color.white.opacity(0.98))
+                                    .shadow(color: Color.black.opacity(0.22), radius: 2, x: 0, y: 1)
+                                    .minimumScaleFactor(0.75)
+                                    .lineLimit(1)
+                            } else {
+                                HStack(spacing: 0) {
+                                    Text(leadingTimeText)
+                                        .monospacedDigit()
 
-                                Text(secondsText)
-                                    .monospacedDigit()
-                                    .contentTransition(.numericText(countsDown: true))
-                                    .animation(.snappy(duration: 0.32), value: secondsText)
+                                    Text(secondsText)
+                                        .monospacedDigit()
+                                        .contentTransition(.numericText(countsDown: true))
+                                        .animation(.snappy(duration: 0.32), value: secondsText)
+                                }
+                                .font(.system(size: 23, weight: .medium, design: .default).monospacedDigit())
+                                .foregroundStyle(Color.white.opacity(item.isPaused ? 0.72 : 0.98))
+                                .shadow(color: Color.black.opacity(0.22), radius: 2, x: 0, y: 1)
+                                .minimumScaleFactor(0.65)
+                                .lineLimit(1)
                             }
-                            .font(.system(size: 23, weight: .medium, design: .default).monospacedDigit())
-                            .foregroundStyle(Color.white.opacity(item.isPaused ? 0.72 : 0.98))
-                            .shadow(color: Color.black.opacity(0.22), radius: 2, x: 0, y: 1)
-                            .minimumScaleFactor(0.65)
-                            .lineLimit(1)
 
                             if item.isPreparing {
                                 Text("GET READY")
