@@ -15,12 +15,21 @@ public struct FloatingTimerView: View {
         Group {
             if let item = manager.timer(for: timerID) {
                 let remaining = item.remaining(at: manager.now)
+                let elapsed = item.elapsed(at: manager.now)
                 let progress = item.progress(at: manager.now)
-                let clockText = item.isPreparing
-                    ? String(Int(ceil(remaining)))
-                    : DurationParser.formatClock(remaining)
+                let clockText: String = if item.isPreparing {
+                    String(Int(ceil(remaining)))
+                } else if item.isStopwatch {
+                    DurationParser.formatElapsedClock(elapsed)
+                } else {
+                    DurationParser.formatClock(remaining)
+                }
                 let secondsText = item.isPreparing ? "" : String(clockText.suffix(2))
                 let leadingTimeText = item.isPreparing ? clockText : String(clockText.dropLast(2))
+                let ringColor: Color = item.isStopwatch
+                    ? Color(red: 0.45, green: 0.85, blue: 1.0).opacity(item.isPaused ? 0.50 : 0.92)
+                    : Color.white.opacity(item.isPaused ? 0.55 : 0.96)
+                let showResetButton = item.isStopwatch && item.isPaused && elapsed > 0
 
                 ZStack {
                     RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -33,11 +42,16 @@ public struct FloatingTimerView: View {
                         Circle()
                             .trim(from: 0, to: CGFloat(progress))
                             .stroke(
-                                Color.white.opacity(item.isPaused ? 0.55 : 0.96),
+                                ringColor,
                                 style: StrokeStyle(lineWidth: 10.5, lineCap: .round)
                             )
                             .rotationEffect(.degrees(-90))
-                            .animation(.linear(duration: 0.1), value: progress)
+                            .animation(
+                                (item.isStopwatch && !item.isPreparing && progress < 0.02)
+                                    ? nil
+                                    : .linear(duration: 0.1),
+                                value: progress
+                            )
 
                         VStack(spacing: 4) {
                             if item.isCompleted {
@@ -67,7 +81,7 @@ public struct FloatingTimerView: View {
 
                                     Text(secondsText)
                                         .monospacedDigit()
-                                        .contentTransition(.numericText(countsDown: true))
+                                        .contentTransition(.numericText(countsDown: !item.isStopwatch))
                                         .animation(.snappy(duration: 0.32), value: secondsText)
                                 }
                                 .font(.system(size: 23, weight: .medium, design: .default).monospacedDigit())
@@ -107,7 +121,15 @@ public struct FloatingTimerView: View {
                     .offset(y: isHovering ? -7 : 0)
                     .animation(.spring(response: 0.38, dampingFraction: 0.82), value: isHovering)
 
-                    if item.completedCount > 0 {
+                    if item.isStopwatch {
+                        Image(systemName: "stopwatch")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color(red: 0.45, green: 0.85, blue: 1.0).opacity(0.65))
+                            .padding(.top, 15)
+                            .padding(.leading, 15)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .allowsHitTesting(false)
+                    } else if item.completedCount > 0 {
                         Text("\(item.completedCount)")
                             .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                             .monospacedDigit()
@@ -137,6 +159,23 @@ public struct FloatingTimerView: View {
                         }
 
                         Spacer()
+
+                        if showResetButton {
+                            Button {
+                                manager.resetStopwatch(id: timerID)
+                            } label: {
+                                Image(systemName: "arrow.counterclockwise")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(Color.white.opacity(0.92))
+                                    .frame(width: 32, height: 32)
+                                    .background(Circle().fill(Color.black.opacity(0.48)))
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Reset stopwatch")
+
+                            Spacer()
+                        }
 
                         controlButton(systemName: "xmark", help: "Close timer") {
                             manager.deleteTimer(id: timerID)

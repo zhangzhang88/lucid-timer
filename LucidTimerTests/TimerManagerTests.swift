@@ -306,4 +306,110 @@ final class TimerManagerTests: XCTestCase {
         XCTAssertGreaterThan(t1, 0)
         XCTAssertGreaterThanOrEqual(t2, t1)
     }
+
+    func testStopwatchCountsUpWithoutDriftAndWrapsSixtySecondProgress() {
+        let clock = FakeClock()
+        let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
+
+        let sw = manager.createStopwatch(label: "  Reading  ", preparationSeconds: 0)
+        XCTAssertTrue(sw.isStopwatch)
+        XCTAssertTrue(sw.isRunning)
+        XCTAssertEqual(sw.durationLabel, "Reading")
+        XCTAssertEqual(sw.elapsed(at: clock.now), 0, accuracy: 0.001)
+
+        clock.now += 15.0
+        manager.tick()
+        let at15 = try! XCTUnwrap(manager.timer(for: sw.id))
+        XCTAssertEqual(at15.elapsed(at: manager.now), 15.0, accuracy: 0.001)
+        XCTAssertEqual(at15.progress(at: manager.now), 0.25, accuracy: 0.001)
+
+        clock.now += 45.0
+        manager.tick()
+        let at60 = try! XCTUnwrap(manager.timer(for: sw.id))
+        XCTAssertEqual(at60.elapsed(at: manager.now), 60.0, accuracy: 0.001)
+        XCTAssertEqual(at60.progress(at: manager.now), 1.0, accuracy: 0.001)
+
+        clock.now += 15.0
+        manager.tick()
+        let at75 = try! XCTUnwrap(manager.timer(for: sw.id))
+        XCTAssertEqual(at75.elapsed(at: manager.now), 75.0, accuracy: 0.001)
+        XCTAssertEqual(at75.progress(at: manager.now), 0.25, accuracy: 0.001)
+    }
+
+    func testStopwatchFiveSecondPreparationThenStartsCounting() throws {
+        let clock = FakeClock()
+        let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
+
+        var prepTicks: [Int] = []
+        var startCount = 0
+        manager.onPreparationTick = { prepTicks.append($0) }
+        manager.onTimerStarted = { startCount += 1 }
+
+        let sw = manager.createStopwatch()
+        XCTAssertTrue(sw.isStopwatch)
+        XCTAssertTrue(sw.isPreparing)
+        XCTAssertEqual(sw.durationLabel, "Stopwatch")
+        XCTAssertEqual(prepTicks, [5])
+        XCTAssertEqual(startCount, 0)
+
+        for _ in 0..<4 {
+            clock.now += 1.0
+            manager.tick()
+        }
+        XCTAssertEqual(prepTicks, [5, 4, 3, 2, 1])
+
+        clock.now += 1.0
+        manager.tick()
+        let running = try XCTUnwrap(manager.timer(for: sw.id))
+        XCTAssertTrue(running.isRunning)
+        XCTAssertEqual(startCount, 1)
+        XCTAssertEqual(running.elapsed(at: manager.now), 0, accuracy: 0.001)
+
+        clock.now += 12.5
+        manager.tick()
+        XCTAssertEqual(try XCTUnwrap(manager.timer(for: sw.id)).elapsed(at: manager.now), 12.5, accuracy: 0.001)
+    }
+
+    func testStopwatchPauseResumeAndReset() throws {
+        let clock = FakeClock()
+        let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
+
+        let sw = manager.createStopwatch(preparationSeconds: 0)
+        clock.now += 20.0
+        manager.tick()
+        manager.pause(id: sw.id)
+
+        clock.now += 100.0
+        manager.tick()
+        let paused = try XCTUnwrap(manager.timer(for: sw.id))
+        XCTAssertTrue(paused.isPaused)
+        XCTAssertEqual(paused.elapsed(at: manager.now), 20.0, accuracy: 0.001)
+
+        manager.resume(id: sw.id)
+        clock.now += 10.0
+        manager.tick()
+        let resumed = try XCTUnwrap(manager.timer(for: sw.id))
+        XCTAssertTrue(resumed.isRunning)
+        XCTAssertEqual(resumed.elapsed(at: manager.now), 30.0, accuracy: 0.001)
+
+        manager.pause(id: sw.id)
+        manager.resetStopwatch(id: sw.id)
+        let reset = try XCTUnwrap(manager.timer(for: sw.id))
+        XCTAssertTrue(reset.isPaused)
+        XCTAssertEqual(reset.elapsed(at: manager.now), 0, accuracy: 0.001)
+    }
+
+    func testStopwatchCoexistsIndependentlyWithCountdownTimer() throws {
+        let clock = FakeClock()
+        let manager = TimerManager(clock: { clock.now }, autoStartTicker: false)
+
+        let cd = try XCTUnwrap(manager.createTimer(from: "30 sec", preparationSeconds: 0))
+        let sw = manager.createStopwatch(label: "Focus", preparationSeconds: 0)
+
+        clock.now += 10.0
+        manager.tick()
+
+        XCTAssertEqual(try XCTUnwrap(manager.timer(for: cd.id)).remaining(at: manager.now), 20.0, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(manager.timer(for: sw.id)).elapsed(at: manager.now), 10.0, accuracy: 0.001)
+    }
 }

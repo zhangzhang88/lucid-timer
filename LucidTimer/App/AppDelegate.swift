@@ -13,7 +13,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var wakeObserver: NSObjectProtocol?
 
     private let popoverWidth: CGFloat = 330
-    private let basePopoverHeight: CGFloat = 224
+    private let basePopoverHeight: CGFloat = 258
     private let additionalTimerHeight: CGFloat = 100
     private let maximumPopoverHeight: CGFloat = 560
 

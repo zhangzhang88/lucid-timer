@@ -70,6 +70,37 @@ public final class TimerManager: ObservableObject {
         return item
     }
 
+    @discardableResult
+    public func createStopwatch(
+        label: String? = nil,
+        preparationSeconds: Int = 5
+    ) -> TimerItem {
+        let current = clock()
+        now = current
+        let trimmedLabel = label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let resolvedLabel = trimmedLabel.isEmpty ? "Stopwatch" : trimmedLabel
+        let safePrep = max(0, preparationSeconds)
+        let item = TimerItem(
+            totalDuration: 60,
+            durationLabel: resolvedLabel,
+            state: safePrep > 0
+                ? .preparing(deadline: current + Double(safePrep), duration: 0)
+                : .stopwatchRunning(startedAt: current),
+            preparationSeconds: safePrep,
+            mode: .stopwatch
+        )
+        timers.insert(item, at: 0)
+        if safePrep > 0 {
+            lastPreparationSecond[item.id] = safePrep
+            onPreparationTick?(safePrep)
+        } else {
+            onTimerStarted?()
+        }
+        updateTickerIfNeeded()
+        onTimerCreated?(item)
+        return item
+    }
+
     public func pause(id: UUID) {
         guard let index = timers.firstIndex(where: { $0.id == id }) else { return }
         let current = clock()
@@ -84,11 +115,17 @@ public final class TimerManager: ObservableObject {
             } else {
                 timers[index].state = .paused(remaining: rem)
             }
+        case .stopwatchRunning(let startedAt):
+            timers[index].state = .stopwatchPaused(elapsed: max(0, current - startedAt))
         case .preparing:
-            // Cancelling the preparation leaves the timer paused at its full duration.
-            timers[index].state = .paused(remaining: timers[index].totalDuration)
+            if timers[index].isStopwatch {
+                timers[index].state = .stopwatchPaused(elapsed: 0)
+            } else {
+                // Cancelling the preparation leaves the timer paused at its full duration.
+                timers[index].state = .paused(remaining: timers[index].totalDuration)
+            }
             lastPreparationSecond.removeValue(forKey: id)
-        case .paused, .completed:
+        case .paused, .completed, .stopwatchPaused:
             return
         }
         updateTickerIfNeeded()
@@ -98,9 +135,24 @@ public final class TimerManager: ObservableObject {
         guard let index = timers.firstIndex(where: { $0.id == id }) else { return }
         let current = clock()
         now = current
-        guard case .paused(let rem) = timers[index].state else { return }
-        timers[index].state = .running(deadline: current + rem)
+        switch timers[index].state {
+        case .paused(let rem):
+            timers[index].state = .running(deadline: current + rem)
+        case .stopwatchPaused(let elapsed):
+            timers[index].state = .stopwatchRunning(startedAt: current - elapsed)
+        case .preparing, .running, .completed, .stopwatchRunning:
+            return
+        }
         onTimerStarted?()
+        updateTickerIfNeeded()
+    }
+
+    public func resetStopwatch(id: UUID) {
+        guard let index = timers.firstIndex(where: { $0.id == id }),
+              timers[index].isStopwatch else { return }
+        now = clock()
+        lastPreparationSecond.removeValue(forKey: id)
+        timers[index].state = .stopwatchPaused(elapsed: 0)
         updateTickerIfNeeded()
     }
 
@@ -127,8 +179,8 @@ public final class TimerManager: ObservableObject {
     public func togglePauseResume(id: UUID) {
         guard let item = timers.first(where: { $0.id == id }) else { return }
         switch item.state {
-        case .running, .preparing: pause(id: id)
-        case .paused: resume(id: id)
+        case .running, .stopwatchRunning, .preparing: pause(id: id)
+        case .paused, .stopwatchPaused: resume(id: id)
         case .completed: restart(id: id)
         }
     }
@@ -155,7 +207,11 @@ public final class TimerManager: ObservableObject {
             case .preparing(let deadline, let duration):
                 let remaining = max(0, deadline - current)
                 if remaining <= 0 {
-                    timers[idx].state = .running(deadline: current + duration)
+                    if timers[idx].isStopwatch {
+                        timers[idx].state = .stopwatchRunning(startedAt: current)
+                    } else {
+                        timers[idx].state = .running(deadline: current + duration)
+                    }
                     lastPreparationSecond.removeValue(forKey: timers[idx].id)
                     didStart = true
                 } else {
@@ -171,7 +227,7 @@ public final class TimerManager: ObservableObject {
                     timers[idx].state = .completed(since: current)
                     completedIDs.append(timers[idx].id)
                 }
-            case .paused, .completed:
+            case .paused, .completed, .stopwatchRunning, .stopwatchPaused:
                 break
             }
         }

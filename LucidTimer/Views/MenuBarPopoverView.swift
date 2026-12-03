@@ -2,13 +2,20 @@ import AppKit
 import SwiftUI
 
 public struct MenuBarPopoverView: View {
+    private enum InputField: Hashable {
+        case countdown
+    }
+
     @ObservedObject var manager: TimerManager
     var onTimerSubmitted: (() -> Void)?
     var onQuit: (() -> Void)?
 
     @State private var inputText: String = ""
     @State private var showInvalidHint: Bool = false
+    @State private var lastStopwatchSubmitAt: TimeInterval = 0
+    @FocusState private var focusedField: InputField?
     @AppStorage("LucidTimer.preparationCountdownEnabled") private var preparationCountdownEnabled = true
+    @AppStorage("LucidTimer.isStopwatchMode") private var isStopwatchMode = false
 
     public init(
         manager: TimerManager,
@@ -34,6 +41,17 @@ public struct MenuBarPopoverView: View {
             VStack(alignment: .leading, spacing: 12) {
                 header
 
+                Picker("Mode", selection: $isStopwatchMode) {
+                    Text("Countdown").tag(false)
+                    Text("Stopwatch").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .onChange(of: isStopwatchMode) { _, _ in
+                    showInvalidHint = false
+                    focusActiveField()
+                }
+
                 HStack(spacing: 8) {
                     Text("Start")
                         .font(.system(size: 10.5, weight: .medium))
@@ -48,38 +66,66 @@ public struct MenuBarPopoverView: View {
                     Spacer(minLength: 0)
                 }
 
-                HStack(spacing: 9) {
-                    Image(systemName: "clock.fill")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.58))
+                if isStopwatchMode {
+                    Button(action: startStopwatch) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "stopwatch.fill")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(Color(red: 0.45, green: 0.85, blue: 1.0).opacity(0.95))
 
-                    TextField("Set 1 hr, 20 min, 10 sec...", text: $inputText)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(Color.white.opacity(0.94))
-                        .onSubmit(submitInput)
-                        .onChange(of: inputText) { _, _ in
-                            if showInvalidHint { showInvalidHint = false }
+                            Text("Start Stopwatch")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(Color.white.opacity(0.95))
                         }
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 36)
-                .background(
-                    Capsule().fill(Color.black.opacity(0.24))
-                )
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background(
+                            Capsule()
+                                .fill(Color.white.opacity(0.14))
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                                )
+                        )
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut(.defaultAction)
+                } else {
+                    HStack(spacing: 9) {
+                        Image(systemName: "clock.fill")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.58))
 
-                if showInvalidHint {
-                    Text("Try \"1 min\", \"25 minutes\", or \"1 hr, 20 min, 10 sec\"")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(Color.red.opacity(0.9))
-                        .padding(.leading, 4)
+                        TextField("Set 1 hr, 20 min, 10 sec...", text: $inputText)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(Color.white.opacity(0.94))
+                            .focused($focusedField, equals: .countdown)
+                            .onSubmit(submitInput)
+                            .onChange(of: inputText) { _, _ in
+                                if showInvalidHint { showInvalidHint = false }
+                            }
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 36)
+                    .background(
+                        Capsule().fill(Color.black.opacity(0.24))
+                    )
+
+                    if showInvalidHint {
+                        Text("Try \"1 min\", \"25 minutes\", or \"1 hr, 20 min, 10 sec\"")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Color.red.opacity(0.9))
+                            .padding(.leading, 4)
+                    }
                 }
 
                 if manager.timers.isEmpty {
                     Spacer(minLength: 0)
                     HStack {
                         Spacer()
-                        Text("Type a duration and press Return")
+                        Text(isStopwatchMode ? "Click Start Stopwatch or press Return" : "Type a duration and press Return")
                             .font(.system(size: 11.5))
                             .foregroundStyle(Color.white.opacity(0.45))
                         Spacer()
@@ -93,6 +139,7 @@ public struct MenuBarPopoverView: View {
                                     item: item,
                                     now: manager.now,
                                     onToggle: { manager.togglePauseResume(id: item.id) },
+                                    onReset: item.isStopwatch ? { manager.resetStopwatch(id: item.id) } : nil,
                                     onDelete: { manager.deleteTimer(id: item.id) }
                                 )
                             }
@@ -106,6 +153,12 @@ public struct MenuBarPopoverView: View {
         .frame(width: 330)
         .frame(maxHeight: .infinity)
         .preferredColorScheme(.dark)
+        .onAppear {
+            focusActiveField()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSPopover.didShowNotification)) { _ in
+            focusActiveField()
+        }
     }
 
     private var header: some View {
@@ -140,21 +193,48 @@ public struct MenuBarPopoverView: View {
             showInvalidHint = true
         }
     }
+
+    private func startStopwatch() {
+        let now = TimerManager.continuousNow()
+        guard now - lastStopwatchSubmitAt > 0.25 else { return }
+        lastStopwatchSubmitAt = now
+        manager.createStopwatch(
+            label: nil,
+            preparationSeconds: preparationCountdownEnabled ? 5 : 0
+        )
+        showInvalidHint = false
+        onTimerSubmitted?()
+    }
+
+    private func focusActiveField() {
+        let target: InputField? = isStopwatchMode ? nil : .countdown
+        Task { @MainActor in
+            focusedField = target
+        }
+    }
 }
 
 private struct TimerCardView: View {
     let item: TimerItem
     let now: TimeInterval
     let onToggle: () -> Void
+    let onReset: (() -> Void)?
     let onDelete: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.completedCount > 0 ? "\(item.durationLabel) · \(item.completedCount)次" : item.durationLabel)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.52))
-                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    if item.isStopwatch {
+                        Image(systemName: "stopwatch")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(Color(red: 0.45, green: 0.85, blue: 1.0).opacity(0.85))
+                    }
+                    Text(item.completedCount > 0 ? "\(item.durationLabel) · \(item.completedCount)次" : item.durationLabel)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.52))
+                        .lineLimit(1)
+                }
 
                 if item.isPreparing {
                     VStack(alignment: .leading, spacing: 2) {
@@ -166,6 +246,13 @@ private struct TimerCardView: View {
                             .monospacedDigit()
                             .foregroundStyle(Color.white.opacity(0.98))
                     }
+                } else if item.isStopwatch {
+                    Text(DurationParser.formatElapsedClock(item.elapsed(at: now)))
+                        .font(.system(size: 25, weight: .semibold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.white.opacity(item.isPaused ? 0.62 : 0.98))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 } else if item.isCompleted {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("休息中...")
@@ -188,6 +275,18 @@ private struct TimerCardView: View {
             }
 
             Spacer(minLength: 4)
+
+            if item.isStopwatch && item.isPaused && item.elapsed(at: now) > 0, let onReset {
+                Button(action: onReset) {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.90))
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(Color.black.opacity(0.48)))
+                }
+                .buttonStyle(.plain)
+                .help("Reset stopwatch")
+            }
 
             Button(action: onToggle) {
                 Image(systemName: toggleIconName)

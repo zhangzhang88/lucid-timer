@@ -5,6 +5,8 @@ private final class FloatingPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
+    var isCenterControlClickable: (() -> Bool)?
+
     private var dragStartScreenPoint: NSPoint?
     private var dragStartFrameOrigin: NSPoint?
     private var isDraggingPanel = false
@@ -60,7 +62,14 @@ private final class FloatingPanel: NSPanel {
         // Add a small hit slop to make them easy to click.
         let pauseArea = NSRect(x: 7, y: 7, width: 52, height: 52)
         let closeArea = NSRect(x: 141, y: 7, width: 52, height: 52)
-        return pauseArea.contains(point) || closeArea.contains(point)
+        if pauseArea.contains(point) || closeArea.contains(point) {
+            return true
+        }
+        if isCenterControlClickable?() == true {
+            let resetArea = NSRect(x: 76, y: 7, width: 48, height: 48)
+            return resetArea.contains(point)
+        }
+        return false
     }
 }
 
@@ -90,6 +99,10 @@ public final class FloatingTimerWindowController: NSWindowController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.appearance = NSAppearance(named: .darkAqua)
         panel.hidesOnDeactivate = false
+        panel.isCenterControlClickable = { [weak manager] in
+            guard let manager, let item = manager.timer(for: timerID) else { return false }
+            return item.isStopwatch && item.isPaused && item.elapsed(at: manager.now) > 0
+        }
 
         let glassView = FrostedGlassView(
             material: .hudWindow,
